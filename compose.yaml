@@ -1,0 +1,44 @@
+name: qa-colmado
+
+services:
+  db:
+    image: postgres:18
+    command: ["postgres", "-c", "port=47101"]
+    env_file:
+      - .env.example
+      - path: .env
+        required: false
+    ports:
+      - "${COLMADO_PUERTO_WEB:-47100}:47100"
+      - "${COLMADO_PUERTO_DB:-47101}:47101"
+    volumes:
+      - datos:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -p 47101 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build: .
+    network_mode: "service:db"
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env.example
+      - path: .env
+        required: false
+    environment:
+      COLMADO_VERSION: ${COLMADO_VERSION:-1.3}
+      COLMADO_RETARDO_MS: ${COLMADO_RETARDO_MS:-0}
+      COLMADO_INESTABLE: ${COLMADO_INESTABLE:-no}
+      COLMADO_MODO_PRUEBAS: ${COLMADO_MODO_PRUEBAS:-si}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:47100/api/v1/salud').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  datos:

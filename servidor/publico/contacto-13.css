@@ -1,0 +1,6 @@
+#formulario :focus,
+#formulario :focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+#formulario .icono { padding: 0.5rem; }

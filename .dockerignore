@@ -1,0 +1,6 @@
+node_modules
+.env
+heredada
+*.md
+LICENSE
+LICENCIAS-DE-TERCEROS.txt

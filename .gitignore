@@ -1,0 +1,6 @@
+node_modules/
+.env
+.DS_Store
+heredada/**/node_modules/
+heredada/cypress/cypress/screenshots/
+heredada/cypress/cypress/videos/

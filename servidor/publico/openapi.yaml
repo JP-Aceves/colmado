@@ -1,0 +1,513 @@
+openapi: 3.1.0
+info:
+  title: API de Colmado
+  version: "1.4"
+  description: >-
+    Contrato de la API de Colmado. Los importes van en céntimos enteros y los errores en
+    Problem Details (application/problem+json). Los identificadores de pedido son UUID.
+servers:
+  - url: http://localhost:47100/api/v1
+security: []
+paths:
+  /salud:
+    get:
+      summary: Estado del servidor
+      responses:
+        "200":
+          description: Servidor en marcha
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [estado, version]
+                additionalProperties: false
+                properties:
+                  estado: { const: ok }
+                  version: { type: string }
+  /productos:
+    get:
+      summary: Lista el catálogo, con búsqueda y paginación de 20 en 20
+      parameters:
+        - name: q
+          in: query
+          description: Texto del nombre, de 3 caracteres o más
+          schema: { type: string, minLength: 3 }
+        - name: pagina
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        "200":
+          description: Página de productos
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaginaDeProductos" }
+        "400": { $ref: "#/components/responses/Problema" }
+    post:
+      summary: Crea un producto (admin)
+      security: [{ bearer: [] }, { cookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductoNuevo" }
+      responses:
+        "201":
+          description: Producto creado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Producto" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+  /productos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      summary: Un producto
+      responses:
+        "200":
+          description: El producto
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Producto" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+    patch:
+      summary: Cambia campos de un producto (admin)
+      security: [{ bearer: [] }, { cookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductoParcial" }
+      responses:
+        "200":
+          description: Producto actualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Producto" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+    delete:
+      summary: Retira un producto del catálogo (admin)
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "204": { description: Producto retirado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+  /cuentas:
+    post:
+      summary: Registra una cuenta de cliente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre_usuario, correo, contrasena]
+              additionalProperties: false
+              properties:
+                nombre_usuario: { type: string, minLength: 3, maxLength: 20, pattern: "^[A-Za-z0-9_.-]+$" }
+                correo: { type: string, format: email, maxLength: 254 }
+                contrasena: { type: string, minLength: 12, maxLength: 128 }
+      responses:
+        "201":
+          description: Cuenta creada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Cuenta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+  /cuentas/yo:
+    get:
+      summary: La cuenta de la sesión actual
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "200":
+          description: La cuenta
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Cuenta" }
+        "401": { $ref: "#/components/responses/Problema" }
+  /sesiones:
+    post:
+      summary: Inicia sesión; devuelve un token y pone la cookie de sesión
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo, contrasena]
+              additionalProperties: false
+              properties:
+                correo: { type: string }
+                contrasena: { type: string }
+      responses:
+        "200":
+          description: Sesión iniciada
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                additionalProperties: false
+                properties:
+                  token: { type: string }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+    delete:
+      summary: Cierra la sesión
+      responses:
+        "204": { description: Sesión cerrada }
+  /carrito:
+    get:
+      summary: El carrito del usuario
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "200":
+          description: El carrito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Carrito" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /carrito/lineas:
+    post:
+      summary: Añade un producto al carrito (suma si ya estaba; máximo 20 por línea)
+      security: [{ bearer: [] }, { cookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [producto_id, cantidad]
+              additionalProperties: false
+              properties:
+                producto_id: { type: integer, minimum: 1 }
+                cantidad: { type: integer, minimum: 1, maximum: 20 }
+      responses:
+        "201":
+          description: Línea del carrito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LineaDeCarrito" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+  /carrito/lineas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    patch:
+      summary: Cambia la cantidad de una línea
+      security: [{ bearer: [] }, { cookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cantidad]
+              additionalProperties: false
+              properties:
+                cantidad: { type: integer, minimum: 1, maximum: 20 }
+      responses:
+        "200":
+          description: Línea actualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LineaDeCarrito" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+    delete:
+      summary: Quita una línea del carrito
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "204": { description: Línea quitada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+  /pedidos:
+    post:
+      summary: Confirma el carrito como pedido y calcula el envío
+      description: >-
+        Un socio no paga envío. Un no socio no paga si el subtotal llega a 5000 céntimos
+        y paga 499 si no.
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "201":
+          description: Pedido creado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+    get:
+      summary: Los pedidos del usuario (un admin ve todos)
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "200":
+          description: Lista de pedidos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [datos]
+                additionalProperties: false
+                properties:
+                  datos:
+                    type: array
+                    items: { $ref: "#/components/schemas/Pedido" }
+        "401": { $ref: "#/components/responses/Problema" }
+  /pedidos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: Un pedido (uno ajeno da 404)
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "200":
+          description: El pedido
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+  /pedidos/{id}/pagar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Paga un pedido (solo desde creado)
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "200":
+          description: Pedido pagado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+  /pedidos/{id}/cancelar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Cancela un pedido (solo desde creado o pagado) y devuelve el stock
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "200":
+          description: Pedido cancelado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+  /pedidos/{id}/enviar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Marca como enviado (admin; solo desde pagado)
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "200":
+          description: Pedido enviado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+  /pedidos/{id}/entregar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Marca como entregado (admin; solo desde enviado)
+      security: [{ bearer: [] }, { cookie: [] }]
+      responses:
+        "200":
+          description: Pedido entregado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Pedido" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+  /contacto:
+    post:
+      summary: Envía un mensaje de contacto, con un adjunto opcional
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Contacto" }
+          multipart/form-data:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/Contacto"
+              properties:
+                adjunto: { type: string, contentEncoding: base64, description: "Fichero de hasta 1 MiB: texto, PNG, JPEG o PDF" }
+      responses:
+        "201":
+          description: Mensaje recibido
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, adjunto]
+                additionalProperties: false
+                properties:
+                  id: { type: integer }
+                  adjunto:
+                    type: [object, "null"]
+                    required: [nombre, bytes]
+                    additionalProperties: false
+                    properties:
+                      nombre: { type: string }
+                      bytes: { type: integer }
+        "400": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+  /pruebas/reiniciar:
+    post:
+      summary: Vuelve a los datos sembrados (solo con COLMADO_MODO_PRUEBAS=si)
+      responses:
+        "204": { description: Datos reiniciados }
+        "404": { $ref: "#/components/responses/Problema" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+    cookie: { type: apiKey, in: cookie, name: sesion }
+  responses:
+    Problema:
+      description: Error en formato Problem Details
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problema" }
+  schemas:
+    Problema:
+      type: object
+      required: [type, title, status, detail]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        errores:
+          type: array
+          items:
+            type: object
+            required: [campo, mensaje]
+            additionalProperties: false
+            properties:
+              campo: { type: string }
+              mensaje: { type: string }
+    Producto:
+      type: object
+      required: [id, nombre, descripcion, precio_centimos, stock, categoria]
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        nombre: { type: string }
+        descripcion: { type: string }
+        precio_centimos: { type: integer, minimum: 1 }
+        stock: { type: integer, minimum: 0 }
+        categoria: { type: string }
+    ProductoNuevo:
+      type: object
+      required: [nombre, precio_centimos, stock, categoria]
+      additionalProperties: false
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 80 }
+        descripcion: { type: string, maxLength: 500 }
+        precio_centimos: { type: integer, minimum: 1 }
+        stock: { type: integer, minimum: 0 }
+        categoria: { type: string, minLength: 1, maxLength: 40 }
+    ProductoParcial:
+      type: object
+      additionalProperties: false
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 80 }
+        descripcion: { type: string, maxLength: 500 }
+        precio_centimos: { type: integer, minimum: 1 }
+        stock: { type: integer, minimum: 0 }
+        categoria: { type: string, minLength: 1, maxLength: 40 }
+    PaginaDeProductos:
+      type: object
+      required: [datos, pagina, tamano_pagina, total, total_paginas]
+      additionalProperties: false
+      properties:
+        datos:
+          type: array
+          items: { $ref: "#/components/schemas/Producto" }
+        pagina: { type: integer }
+        tamano_pagina: { const: 20 }
+        total: { type: integer }
+        total_paginas: { type: integer }
+    Cuenta:
+      type: object
+      required: [id, nombre_usuario, correo, rol, es_socio]
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        nombre_usuario: { type: string }
+        correo: { type: string }
+        rol: { enum: [cliente, admin] }
+        es_socio: { type: boolean }
+    LineaDeCarrito:
+      type: object
+      required: [id, producto_id, nombre, precio_unitario_centimos, cantidad, subtotal_centimos]
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        producto_id: { type: integer }
+        nombre: { type: string }
+        precio_unitario_centimos: { type: integer }
+        cantidad: { type: integer, minimum: 1, maximum: 20 }
+        subtotal_centimos: { type: integer }
+    Carrito:
+      type: object
+      required: [lineas, subtotal_centimos]
+      additionalProperties: false
+      properties:
+        lineas:
+          type: array
+          items: { $ref: "#/components/schemas/LineaDeCarrito" }
+        subtotal_centimos: { type: integer }
+    Pedido:
+      type: object
+      required: [id, estado, subtotal_centimos, envio_centimos, total_centimos, creado_en, actualizado_en, lineas]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        estado: { enum: [creado, pagado, enviado, entregado, cancelado] }
+        subtotal_centimos: { type: integer }
+        envio_centimos: { type: integer }
+        total_centimos: { type: integer }
+        creado_en: { type: string, format: date-time }
+        actualizado_en: { type: string, format: date-time }
+        lineas:
+          type: array
+          items:
+            type: object
+            required: [producto_id, nombre, precio_unitario_centimos, cantidad]
+            additionalProperties: false
+            properties:
+              producto_id: { type: integer }
+              nombre: { type: string }
+              precio_unitario_centimos: { type: integer }
+              cantidad: { type: integer, minimum: 1 }
+    Contacto:
+      type: object
+      required: [nombre, correo, mensaje]
+      properties:
+        nombre: { type: string, minLength: 2, maxLength: 60 }
+        correo: { type: string, format: email }
+        mensaje: { type: string, minLength: 10, maxLength: 1000 }
